@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>냥스탯 - 냥코 대전쟁 캐릭터 DB</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23014528'/%3E%3Cpath d='M7 25V11l5 4h8l5-4v14z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="header-wrap">
+  <!-- 상단 유틸 바 -->
+  <div class="top-header">
+    <div class="container top-inner">
+      <ul class="top-left">
+        <li><span><i class="fas fa-paw"></i>등록 캐릭터 <b id="topCount">0</b></span></li>
+      </ul>
+      <ul class="top-right">
+        <li><a href="https://battlecatsstats.com/kr/units" target="_blank" rel="noopener"><i class="fas fa-book"></i>데이터 출처</a></li>
+        <li><a href="#" data-reset><i class="fas fa-redo-alt"></i>필터 초기화</a></li>
+        <li class="has-drop">
+          <a href="#" onclick="return false"><i class="fas fa-plus-circle"></i>추가메뉴 <i class="fas fa-angle-down caret"></i></a>
+          <div class="drop drop-right">
+            <a href="https://battlecatsstats.com/kr/units" target="_blank" rel="noopener">Battle Cats Stats 전체 캐릭터</a>
+            <a href="#" data-quick="dps">DPS 랭킹</a>
+            <a href="#" data-quick="cost">코스트순 보기</a>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 로고 -->
+  <div class="header-title">
+    <button class="m-btn m-menu" id="mMenuBtn" aria-label="메뉴"><i class="fas fa-bars"></i></button>
+    <a href="#all" class="logo" aria-label="냥스탯 홈">
+      <svg viewBox="0 0 40 40" class="logo-mark" aria-hidden="true"><rect width="40" height="40" fill="#014528"/><path d="M9 31V13l6 5h10l6-5v18z" fill="#fff"/><circle cx="16" cy="24" r="1.8" fill="#014528"/><circle cx="24" cy="24" r="1.8" fill="#014528"/></svg>
+      <span class="logo-text">냥스탯</span>
+      <span class="logo-sub">NYANSTAT</span>
+    </a>
+    <button class="m-btn m-search" id="mSearchBtn" aria-label="검색"><i class="fas fa-search"></i></button>
+    <div class="m-searchbar">
+      <input type="text" id="mSearch" placeholder="캐릭터 이름 검색">
+      <button aria-label="검색"><i class="fas fa-search"></i></button>
+    </div>
+  </div>
+
+  <!-- GNB -->
+  <nav class="nav-wrap">
+    <div class="container nav-inner">
+      <ul class="gnb">
+        <li><a href="#all" data-nav="all">캐릭터 도감</a></li>
+        <li class="has-drop"><a href="#all" data-nav="rarity">등급별<i class="fas fa-angle-down caret"></i></a>
+          <div class="drop">
+            <a href="#normal">노멀</a>
+            <a href="#ex">EX</a>
+            <a href="#rare">레어</a>
+            <a href="#super">슈퍼 레어</a>
+            <a href="#uber">울트라 슈퍼 레어</a>
+            <a href="#legend">레전드 레어</a>
+          </div>
+        </li>
+        <li class="has-drop"><a href="#all">타겟 속성별<i class="fas fa-angle-down caret"></i></a>
+          <div class="drop" id="gnbTargets"></div>
+        </li>
+        <li class="has-drop"><a href="#all">능력별<i class="fas fa-angle-down caret"></i></a>
+          <div class="drop" id="gnbAbil"></div>
+        </li>
+        <li><a href="#" data-quick="dps">DPS 랭킹</a></li>
+        <li><a href="#" data-quick="cost">코스트순</a></li>
+        <li><a href="#spirit" data-nav="spirit">정령</a></li>
+      </ul>
+      <a href="#" class="gnb-search" id="openSearch" aria-label="검색"><i class="fas fa-search"></i></a>
+    </div>
+  </nav>
+</header>
+
+<!-- 서브페이지 타이틀 바 -->
+<div class="page-title-wrap">
+  <div class="container page-title-inner">
+    <h2><i class="far fa-arrow-alt-circle-right"></i> <span id="pageTitle">캐릭터 도감</span></h2>
+    <div class="breadcrumb"><a href="#all">Home</a> / <a href="#all">캐릭터</a> / <span id="crumb">전체</span></div>
+  </div>
+</div>
+
+<div class="basic-body">
+  <div class="container">
+    <div class="main-wrap">
+      <main class="main-col">
+        <div id="listView">
+
+        <div class="headline-short"><h4>캐릭터 필터</h4></div>
+        <ul class="eb-tabs rarity-tabs" id="rarityTabs">
+          <li><a href="#all" data-r="all" class="active">전체</a></li>
+          <li><a href="#normal" data-r="노멀">노멀</a></li>
+          <li><a href="#ex" data-r="EX">EX</a></li>
+          <li><a href="#rare" data-r="레어">레어</a></li>
+          <li><a href="#super" data-r="슈퍼 레어">슈퍼 레어</a></li>
+          <li><a href="#uber" data-r="울트라 슈퍼 레어">울트라 슈퍼 레어</a></li>
+          <li><a href="#legend" data-r="레전드 레어">레전드 레어</a></li>
+        </ul>
+
+        <div class="filter-box collapsed" id="filterBox">
+          <div class="f-bar">
+            <button class="f-toggle" id="filterToggle" aria-expanded="false" aria-controls="filterPanel">
+              <i class="fas fa-sliders-h"></i> 상세 필터 <span class="f-badge" id="fCount" hidden>0</span>
+              <i class="fas fa-angle-down f-arrow"></i>
+            </button>
+            <div class="f-active" id="fActive"><span class="f-hint">타겟 속성 · 효과 · 능력 · 무효 · 공격 타입으로 거를 수 있어요</span></div>
+            <button class="f-clear" data-reset title="필터 초기화"><i class="fas fa-redo-alt"></i><span> 초기화</span></button>
+          </div>
+          <div class="f-panel" id="filterPanel">
+            <div class="f-sheet-head"><b><i class="fas fa-sliders-h"></i> 상세 필터</b><button id="sheetClose" aria-label="닫기"><i class="fas fa-times"></i></button></div>
+            <div class="f-body">
+              <div class="f-row">
+                <div class="f-label">타겟 속성
+                  <div class="f-mode" id="targetMode"><button data-m="any" class="on">OR</button><button data-m="all">AND</button></div>
+                </div>
+                <div class="f-chips" data-group="target"></div>
+              </div>
+              <div class="f-row"><div class="f-label">효과</div><div class="f-chips" data-group="effect"></div></div>
+              <div class="f-row"><div class="f-label">능력</div><div class="f-chips" data-group="ability"></div></div>
+              <div class="f-row"><div class="f-label">무효</div><div class="f-chips" data-group="immune"></div></div>
+              <div class="f-row"><div class="f-label">공격 타입</div><div class="f-chips" data-group="atype"></div></div>
+            </div>
+            <div class="f-sheet-foot">
+              <button class="btn-e btn-e-md btn-e-dark" data-reset><i class="fas fa-redo-alt"></i> 초기화</button>
+              <button class="btn-e btn-e-md btn-e-totosa" id="sheetApply"><b id="sheetCount">0</b>개 결과 보기</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="view-opts">
+          <span class="vo-title">표시 기준</span>
+          <label>형태
+            <select id="optForm">
+              <option value="last">최종 형태</option>
+              <option value="1">1단 (기본)</option>
+              <option value="2">2단 (진화)</option>
+              <option value="3">3단 (3단 진화)</option>
+              <option value="4">4단 (4단 진화)</option>
+            </select>
+          </label>
+          <span class="vo-note" title="노멀·EX·레어·슈퍼 레어는 최대 레벨(+포함), 울트라 슈퍼 레어 Lv60, 레전드 레어 Lv50">레벨: 등급별 기준 <i class="fas fa-question-circle"></i></span>
+        </div>
+
+        <div class="headline-short list-head-title"><h4>캐릭터 목록</h4></div>
+        <div class="list-top">
+          <div class="list-total">전체 <b id="totalCount">0</b> 건 - <span id="pageNow">1</span> 페이지</div>
+          <div class="list-sort">
+            <select id="sortKey">
+              <option value="id">캐릭터 ID순</option>
+              <option value="cost">코스트순</option>
+              <option value="hp">체력순</option>
+              <option value="atk">공격력순</option>
+              <option value="dps">DPS순</option>
+              <option value="range">사거리순</option>
+              <option value="speed">이동속도순</option>
+              <option value="cd">재생산순</option>
+              <option value="kb">히트백순</option>
+              <option value="name">이름순</option>
+            </select>
+            <label class="chk sort-up" title="체력·공격력·DPS를 본능과 효과까지 적용한 괄호 수치로 정렬"><input type="checkbox" id="sortUp"> 본능·효과 포함</label>
+            <button class="btn-sort" id="sortDir"><i class="fas fa-sort-amount-up-alt"></i> <span>오름차순</span></button>
+          </div>
+        </div>
+
+        <div class="board">
+          <table class="board-table" id="boardTable">
+            <thead>
+              <tr>
+                <th class="c-no" data-sort="id">No.</th>
+                <th class="c-name" data-sort="name">캐릭터</th>
+                <th class="c-cost" data-sort="cost">코스트</th>
+                <th class="c-num" data-sort="hp">체력</th>
+                <th class="c-num" data-sort="atk">공격력</th>
+                <th class="c-num" data-sort="dps">DPS</th>
+                <th class="c-sm" data-sort="range">사거리</th>
+                <th class="c-sm" data-sort="speed">이속</th>
+                <th class="c-sm" data-sort="cd">재생산</th>
+                <th class="c-sm" data-sort="kb">KB</th>
+              </tr>
+            </thead>
+            <tbody id="boardBody"></tbody>
+          </table>
+          <div class="empty" id="emptyMsg" hidden><i class="fas fa-info-circle"></i> 조건에 맞는 캐릭터가 없습니다.</div>
+        </div>
+
+        <div class="eb-pagination" id="pagination"></div>
+        </div>
+
+        <!-- 정령 페이지 -->
+        <div id="spiritView" hidden>
+          <div class="headline-short"><h4>정령 목록</h4></div>
+          <p class="sp-intro">소환 능력을 가진 캐릭터가 불러내는 정령입니다. 정령의 레벨은 소환한 캐릭터의 목록 기준 레벨을 따릅니다. 행을 누르면 정령 상세, 소환 캐릭터를 누르면 그 캐릭터 상세가 열립니다.</p>
+          <div class="list-top">
+            <div class="list-total">전체 <b id="spCount">0</b> 종</div>
+            <div class="list-sort">
+              <select id="spSort">
+                <option value="id">캐릭터 ID순</option>
+                <option value="atk">공격력순</option>
+                <option value="range">사거리순</option>
+              </select>
+            </div>
+          </div>
+          <div class="board">
+            <table class="board-table sp-table">
+              <thead><tr>
+                <th class="c-no">No.</th><th class="c-name">정령</th><th class="sp-sum">소환 캐릭터</th>
+                <th class="c-num">공격력</th><th class="c-sm">사거리</th><th class="sp-type">공격 타입</th>
+              </tr></thead>
+              <tbody id="spBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+
+      <aside class="side-col">
+        <div class="box">
+          <div class="headline-short"><h5>캐릭터 검색</h5></div>
+          <div class="search-input">
+            <input type="text" id="searchInput" placeholder="이름 / 일본어명 / 영문명 / ID">
+            <i class="fas fa-search"></i>
+          </div>
+          <p class="search-hint">진화 전·후 이름 모두 검색됩니다.</p>
+        </div>
+
+        <div class="notice-roll">
+          <span class="notice-icon"><i class="fas fa-bullhorn"></i></span>
+          <ul id="noticeRoll">
+            <li>전체 캐릭터 <b id="nCount">0</b>종을 수록했습니다.</li>
+            <li>스탯은 보물 올금 · 재생산 연구력 최대 기준입니다.</li>
+                        <li>캐릭터를 누르면 레벨별 상세 스탯을 볼 수 있어요.</li>
+            <li>데이터 출처: Battle Cats Stats (한국판)</li>
+          </ul>
+        </div>
+
+        <div class="side-widget">
+          <div class="headline-short"><h4>랭킹 TOP 10</h4></div>
+          <ul class="eb-tabs eb-tabs-side" id="rankTabs">
+            <li><a href="#" data-k="dps" class="active">DPS</a></li>
+            <li><a href="#" data-k="hp">체력</a></li>
+            <li><a href="#" data-k="range">사거리</a></li>
+          </ul>
+          <ol class="rank-list" id="rankList"></ol>
+          <p class="rank-note">현재 필터·표시 기준이 적용됩니다.</p>
+        </div>
+
+        <div class="box stat-box">
+          <div class="headline-short"><h5>도감 통계</h5></div>
+          <ul id="statList"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<footer class="footer">
+  <div class="container">
+    <div class="footer-top">
+      <a href="#" id="aboutLink">냥스탯 이용안내</a>
+      <a href="https://battlecatsstats.com/kr/units" target="_blank" rel="noopener">데이터 출처</a>
+    </div>
+    <div class="footer-copyright">
+      <span class="cp-word">Copyright</span> © <b>냥스탯</b>. All Rights Reserved.
+      <div class="cp-note">캐릭터 데이터·이미지 출처: Battle Cats Stats (battlecatsstats.com) · 냥코 대전쟁 © PONOS Corp. 본 사이트는 비공식 팬 DB입니다.</div>
+    </div>
+  </div>
+</footer>
+
+<!-- 모바일 offcanvas 메뉴 -->
+<div class="offcanvas-back" id="ocBack"></div>
+<div class="offcanvas" id="offcanvas">
+  <div class="oc-head"><span><i class="fas fa-bars"></i> NAVIGATION</span><button id="ocClose" aria-label="닫기"><i class="fas fa-times"></i></button></div>
+  <a href="#all" class="oc-home">HOME</a>
+  <div class="oc-item"><a href="#all">캐릭터 도감</a></div>
+  <div class="oc-item open"><a href="#all">등급별</a><span class="oc-toggle">−</span>
+    <div class="oc-sub"><a href="#normal">노멀</a><a href="#ex">EX</a><a href="#rare">레어</a><a href="#super">슈퍼 레어</a><a href="#uber">울트라 슈퍼 레어</a><a href="#legend">레전드 레어</a></div>
+  </div>
+  <div class="oc-item"><a href="#" data-quick="dps">DPS 랭킹</a></div>
+  <div class="oc-item"><a href="#" data-quick="cost">코스트순</a></div>
+  <div class="oc-item"><a href="#spirit">정령</a></div>
+</div>
+
+<!-- 전체 검색 오버레이 -->
+<div class="search-overlay" id="searchOverlay">
+  <button class="so-close" id="closeSearch" aria-label="닫기"></button>
+  <div class="so-inner">
+    <input type="text" id="overlayInput" placeholder="캐릭터 이름을 입력하세요">
+    <i class="fas fa-search"></i>
+  </div>
+</div>
+
+<!-- 상세 모달 -->
+<div class="modal-back" id="modalBack"></div>
+<div class="modal" id="modal" role="dialog" aria-modal="true">
+  <div class="modal-title"><h2><i class="far fa-arrow-alt-circle-right"></i> <span id="mTitle"></span></h2><button id="mClose" aria-label="닫기"><i class="fas fa-times"></i></button></div>
+  <div class="modal-body" id="mBody"></div>
+</div>
+
+<!-- 모바일 필터 버튼 / 시트 배경 -->
+<button class="m-filter-fab" id="mFilterFab"><i class="fas fa-sliders-h"></i> 필터 <span class="f-badge" id="fabCount" hidden>0</span></button>
+<div class="sheet-back" id="sheetBack"></div>
+
+<!-- 맨 위로 -->
+<a href="#" class="eb-backtotop" id="backTop" aria-label="맨 위로">
+  <svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="21" id="progRing"/></svg>
+  <i class="fas fa-angle-up"></i>
+  <span class="pct" id="progPct">0%</span>
+</a>
+
+<script src="data.js"></script>
+<script src="calc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
