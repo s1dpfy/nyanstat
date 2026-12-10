@@ -19,11 +19,12 @@
         <li><span><i class="fas fa-paw"></i>등록 캐릭터 <b id="topCount">0</b></span></li>
       </ul>
       <ul class="top-right">
-        <li><a href="https://battlecatsstats.com/kr/units" target="_blank" rel="noopener"><i class="fas fa-book"></i>데이터 출처</a></li>
+        <li><a href="https://battlecats-db.com/unit/" target="_blank" rel="noopener"><i class="fas fa-book"></i>데이터 출처</a></li>
         <li><a href="#" data-reset><i class="fas fa-redo-alt"></i>필터 초기화</a></li>
         <li class="has-drop">
           <a href="#" onclick="return false"><i class="fas fa-plus-circle"></i>추가메뉴 <i class="fas fa-angle-down caret"></i></a>
           <div class="drop drop-right">
+            <a href="https://battlecats-db.com/unit/" target="_blank" rel="noopener">にゃんこ大戦争DB 아군 목록</a>
             <a href="https://battlecatsstats.com/kr/units" target="_blank" rel="noopener">Battle Cats Stats 전체 캐릭터</a>
             <a href="#" data-quick="dps">DPS 랭킹</a>
             <a href="#" data-quick="cost">코스트순 보기</a>
@@ -53,24 +54,7 @@
     <div class="container nav-inner">
       <ul class="gnb">
         <li><a href="#all" data-nav="all">캐릭터 도감</a></li>
-        <li class="has-drop"><a href="#all" data-nav="rarity">등급별<i class="fas fa-angle-down caret"></i></a>
-          <div class="drop">
-            <a href="#normal">노멀</a>
-            <a href="#ex">EX</a>
-            <a href="#rare">레어</a>
-            <a href="#super">슈퍼 레어</a>
-            <a href="#uber">울트라 슈퍼 레어</a>
-            <a href="#legend">레전드 레어</a>
-          </div>
-        </li>
-        <li class="has-drop"><a href="#all">타겟 속성별<i class="fas fa-angle-down caret"></i></a>
-          <div class="drop" id="gnbTargets"></div>
-        </li>
-        <li class="has-drop"><a href="#all">능력별<i class="fas fa-angle-down caret"></i></a>
-          <div class="drop" id="gnbAbil"></div>
-        </li>
-        <li><a href="#" data-quick="dps">DPS 랭킹</a></li>
-        <li><a href="#" data-quick="cost">코스트순</a></li>
+        <li><a href="#enemy" data-nav="enemy">적 캐릭터</a></li>
         <li><a href="#spirit" data-nav="spirit">정령</a></li>
       </ul>
       <a href="#" class="gnb-search" id="openSearch" aria-label="검색"><i class="fas fa-search"></i></a>
@@ -109,7 +93,7 @@
               <i class="fas fa-sliders-h"></i> 상세 필터 <span class="f-badge" id="fCount" hidden>0</span>
               <i class="fas fa-angle-down f-arrow"></i>
             </button>
-            <div class="f-active" id="fActive"><span class="f-hint">타겟 속성 · 효과 · 능력 · 무효 · 공격 타입으로 거를 수 있어요</span></div>
+            <div class="f-active" id="fActive"></div>
             <button class="f-clear" data-reset title="필터 초기화"><i class="fas fa-redo-alt"></i><span> 초기화</span></button>
           </div>
           <div class="f-panel" id="filterPanel">
@@ -133,19 +117,6 @@
           </div>
         </div>
 
-        <div class="view-opts">
-          <span class="vo-title">표시 기준</span>
-          <label>형태
-            <select id="optForm">
-              <option value="last">최종 형태</option>
-              <option value="1">1단 (기본)</option>
-              <option value="2">2단 (진화)</option>
-              <option value="3">3단 (3단 진화)</option>
-              <option value="4">4단 (4단 진화)</option>
-            </select>
-          </label>
-          <span class="vo-note" title="노멀·EX·레어·슈퍼 레어는 최대 레벨(+포함), 울트라 슈퍼 레어 Lv60, 레전드 레어 Lv50">레벨: 등급별 기준 <i class="fas fa-question-circle"></i></span>
-        </div>
 
         <div class="headline-short list-head-title"><h4>캐릭터 목록</h4></div>
         <div class="list-top">
@@ -216,10 +187,95 @@
             </table>
           </div>
         </div>
+        <!-- 적 캐릭터 페이지 -->
+        <div id="enemyView" hidden>
+          <div class="headline-short"><h4>적 필터</h4></div>
+          <ul class="eb-tabs rarity-tabs e-tabs" id="eTabs">
+            <li><a href="#enemy" data-t="all" class="active">전체</a></li>
+            <li><a href="#enemy" data-t="traitless">무속성</a></li>
+            <li><a href="#enemy" data-t="red">빨간 적</a></li>
+            <li><a href="#enemy" data-t="floating">떠있는 적</a></li>
+            <li><a href="#enemy" data-t="black">검은 적</a></li>
+            <li><a href="#enemy" data-t="metal">메탈</a></li>
+            <li><a href="#enemy" data-t="angel">천사</a></li>
+            <li><a href="#enemy" data-t="alien">에이리언</a></li>
+            <li><a href="#enemy" data-t="zombie">좀비</a></li>
+            <li><a href="#enemy" data-t="relic">고대종</a></li>
+            <li><a href="#enemy" data-t="aku">악마</a></li>
+            <li><a href="#enemy" data-t="etc">기타</a></li>
+          </ul>
+
+          <div class="filter-box collapsed" id="eFilterBox">
+            <div class="f-bar">
+              <button class="f-toggle" id="eFilterToggle" aria-expanded="false" aria-controls="eFilterPanel">
+                <i class="fas fa-sliders-h"></i> 상세 필터 <span class="f-badge" id="eFCount" hidden>0</span>
+                <i class="fas fa-angle-down f-arrow"></i>
+              </button>
+              <div class="f-active" id="eFActive"></div>
+              <button class="f-clear" data-ereset title="필터 초기화"><i class="fas fa-redo-alt"></i><span> 초기화</span></button>
+            </div>
+            <div class="f-panel" id="eFilterPanel">
+              <div class="f-sheet-head"><b><i class="fas fa-sliders-h"></i> 적 상세 필터</b><button id="eSheetClose" aria-label="닫기"><i class="fas fa-times"></i></button></div>
+              <div class="f-body">
+                <div class="f-row"><div class="f-label">능력</div><div class="f-chips" data-eg="ability"></div></div>
+                <div class="f-row"><div class="f-label">특수 능력</div><div class="f-chips" data-eg="special"></div></div>
+                <div class="f-row"><div class="f-label">무효</div><div class="f-chips" data-eg="immune"></div></div>
+                <div class="f-row"><div class="f-label">공격 타입</div><div class="f-chips" data-eg="atype"></div></div>
+              </div>
+              <div class="f-sheet-foot">
+                <button class="btn-e btn-e-md btn-e-dark" data-ereset><i class="fas fa-redo-alt"></i> 초기화</button>
+                <button class="btn-e btn-e-md btn-e-totosa" id="eSheetApply"><b id="eSheetCount">0</b>개 결과 보기</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="headline-short list-head-title" id="eListHead"><h4>적 목록</h4></div>
+          <div class="list-top">
+            <div class="list-total">전체 <b id="eTotal">0</b> 건 - <span id="ePageNow">1</span> 페이지</div>
+            <div class="list-sort">
+              <select id="eSort">
+                <option value="id">적 번호순</option>
+                <option value="hp">체력순</option>
+                <option value="atk">공격력순</option>
+                <option value="dps">DPS순</option>
+                <option value="range">사거리순</option>
+                <option value="speed">이동속도순</option>
+                <option value="freq">공격 간격순</option>
+                <option value="money">머니순</option>
+                <option value="kb">넉백순</option>
+                <option value="name">이름순</option>
+              </select>
+              <button class="btn-sort" id="eSortDir"><i class="fas fa-sort-amount-up-alt"></i> <span>오름차순</span></button>
+            </div>
+          </div>
+
+          <div class="board">
+            <table class="board-table" id="enemyTable">
+              <thead>
+                <tr>
+                  <th class="c-no" data-sort="id">No.</th>
+                  <th class="c-name" data-sort="name">적 캐릭터</th>
+                  <th class="c-num" data-sort="hp">체력</th>
+                  <th class="c-num" data-sort="atk">공격력</th>
+                  <th class="c-num" data-sort="dps">DPS</th>
+                  <th class="c-sm" data-sort="range">사거리</th>
+                  <th class="c-sm" data-sort="speed">이속</th>
+                  <th class="c-sm" data-sort="freq">공격 간격</th>
+                  <th class="c-sm" data-sort="money">머니</th>
+                  <th class="c-sm" data-sort="kb">KB</th>
+                </tr>
+              </thead>
+              <tbody id="enemyBody"></tbody>
+            </table>
+            <div class="empty" id="eEmpty" hidden><i class="fas fa-info-circle"></i> 조건에 맞는 적이 없습니다.</div>
+          </div>
+          <div class="eb-pagination" id="ePagination"></div>
+          <p class="e-note">스탯은 배율 100% 기준입니다. 적을 누르면 배율별 스탯을 볼 수 있어요.</p>
+        </div>
       </main>
 
       <aside class="side-col">
-        <div class="box">
+        <div class="box a-only">
           <div class="headline-short"><h5>캐릭터 검색</h5></div>
           <div class="search-input">
             <input type="text" id="searchInput" placeholder="이름 / 일본어명 / 영문명 / ID">
@@ -234,11 +290,11 @@
             <li>전체 캐릭터 <b id="nCount">0</b>종을 수록했습니다.</li>
             <li>스탯은 보물 올금 · 재생산 연구력 최대 기준입니다.</li>
                         <li>캐릭터를 누르면 레벨별 상세 스탯을 볼 수 있어요.</li>
-            <li>데이터 출처: Battle Cats Stats (한국판)</li>
+            <li>데이터 출처: にゃんこ大戦争DB · Battle Cats Stats</li>
           </ul>
         </div>
 
-        <div class="side-widget">
+        <div class="side-widget a-only">
           <div class="headline-short"><h4>랭킹 TOP 10</h4></div>
           <ul class="eb-tabs eb-tabs-side" id="rankTabs">
             <li><a href="#" data-k="dps" class="active">DPS</a></li>
@@ -249,9 +305,31 @@
           <p class="rank-note">현재 필터·표시 기준이 적용됩니다.</p>
         </div>
 
-        <div class="box stat-box">
+        <div class="box stat-box a-only">
           <div class="headline-short"><h5>도감 통계</h5></div>
           <ul id="statList"></ul>
+        </div>
+        <!-- 적 페이지 사이드 -->
+        <div class="box e-only">
+          <div class="headline-short"><h5>적 검색</h5></div>
+          <div class="search-input">
+            <input type="text" id="eSearch" placeholder="이름 / 일본어명 / 번호">
+            <i class="fas fa-search"></i>
+          </div>
+        </div>
+        <div class="side-widget e-only">
+          <div class="headline-short"><h4>적 랭킹 TOP 10</h4></div>
+          <ul class="eb-tabs eb-tabs-side" id="eRankTabs">
+            <li><a href="#" data-k="hp" class="active">체력</a></li>
+            <li><a href="#" data-k="atk">공격력</a></li>
+            <li><a href="#" data-k="dps">DPS</a></li>
+          </ul>
+          <ol class="rank-list" id="eRankList"></ol>
+          <p class="rank-note">배율 100% · 현재 탭·검색이 적용됩니다.</p>
+        </div>
+        <div class="box stat-box e-only">
+          <div class="headline-short"><h5>적 도감 통계</h5></div>
+          <ul id="eStatList"></ul>
         </div>
       </aside>
     </div>
@@ -266,7 +344,7 @@
     </div>
     <div class="footer-copyright">
       <span class="cp-word">Copyright</span> © <b>냥스탯</b>. All Rights Reserved.
-      <div class="cp-note">캐릭터 데이터·이미지 출처: Battle Cats Stats (battlecatsstats.com) · 냥코 대전쟁 © PONOS Corp. 본 사이트는 비공식 팬 DB입니다.</div>
+      <div class="cp-note">캐릭터 데이터·이미지 출처: にゃんこ大戦争DB (battlecats-db.com) · Battle Cats Stats (battlecatsstats.com) · 냥코 대전쟁 © PONOS Corp. 본 사이트는 비공식 팬 DB입니다.</div>
     </div>
   </div>
 </footer>
@@ -277,11 +355,7 @@
   <div class="oc-head"><span><i class="fas fa-bars"></i> NAVIGATION</span><button id="ocClose" aria-label="닫기"><i class="fas fa-times"></i></button></div>
   <a href="#all" class="oc-home">HOME</a>
   <div class="oc-item"><a href="#all">캐릭터 도감</a></div>
-  <div class="oc-item open"><a href="#all">등급별</a><span class="oc-toggle">−</span>
-    <div class="oc-sub"><a href="#normal">노멀</a><a href="#ex">EX</a><a href="#rare">레어</a><a href="#super">슈퍼 레어</a><a href="#uber">울트라 슈퍼 레어</a><a href="#legend">레전드 레어</a></div>
-  </div>
-  <div class="oc-item"><a href="#" data-quick="dps">DPS 랭킹</a></div>
-  <div class="oc-item"><a href="#" data-quick="cost">코스트순</a></div>
+  <div class="oc-item"><a href="#enemy">적 캐릭터</a></div>
   <div class="oc-item"><a href="#spirit">정령</a></div>
 </div>
 
@@ -294,11 +368,11 @@
   </div>
 </div>
 
-<!-- 상세 모달 -->
+<!-- 캐릭터 상세 팝업 -->
 <div class="modal-back" id="modalBack"></div>
-<div class="modal" id="modal" role="dialog" aria-modal="true">
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
   <div class="modal-title"><h2><i class="far fa-arrow-alt-circle-right"></i> <span id="mTitle"></span></h2><button id="mClose" aria-label="닫기"><i class="fas fa-times"></i></button></div>
-  <div class="modal-body" id="mBody"></div>
+  <div class="modal-body" id="mBody"><div id="unitView"></div></div>
 </div>
 
 <!-- 모바일 필터 버튼 / 시트 배경 -->
@@ -314,6 +388,8 @@
 
 <script src="data.js"></script>
 <script src="calc.js"></script>
+<script src="enemy-data.js"></script>
+<script src="enemy.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

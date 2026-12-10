@@ -9,6 +9,13 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var fmt = function (n) { return n == null ? '-' : Math.round(Number(n)).toLocaleString('ko-KR'); };
+  // 목록 칸용: 1만 이상은 '1.5만'처럼 만 단위(소수 한 자리)로
+  var fmtK = function (n) {
+    if (n == null) return '-';
+    n = Math.round(Number(n));
+    if (Math.abs(n) < 10000) return n.toLocaleString('ko-KR');
+    return (Math.round(n / 1000) / 10).toLocaleString('ko-KR') + '만';
+  };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
   /* ---------- 태그 정의 ---------- */
@@ -58,7 +65,7 @@
     summon: 'summons', counter: 'counterSurge', mkill: 'metalKiller', short: 'shortenedCooldown',
     i_wave: 'immuneWave', i_surge: 'immuneSurge', i_explode: 'immuneBlast', i_freeze: 'immuneFreeze', i_slow: 'immuneSlow',
     i_kb: 'immuneKnockback', i_weaken: 'immuneWeaken', i_warp: 'immuneWarp', i_curse: 'immuneCurse', i_toxic: 'immuneToxic',
-    ld: 'longDistance', omni: 'omniStrike'
+    ld: 'longDistance', omni: 'omniStrike', area: 'areaAttack', single: 'singleAttack'
   };
   var GROUPS = { effect: EFFECT, ability: ABILITY, immune: IMMUNE, atype: ATYPE };
   var RARITIES = ['노멀', 'EX', '레어', '슈퍼 레어', '울트라 슈퍼 레어', '레전드 레어'];
@@ -90,7 +97,7 @@
 
   // 캐릭터별 검색 문자열
   ALL.forEach(function (c) {
-    c.search = c.forms.map(function (f) { return [f.name, f.en, f.id].join(' '); }).join(' ').toLowerCase();
+    c.search = c.forms.map(function (f) { return [f.name, f.en, f.jp, f.id].join(' '); }).join(' ').toLowerCase();
   });
 
   function pickForm(c) {
@@ -187,14 +194,40 @@
     IMMUNE.forEach(function (d) {
       if (r.tags[d[0]]) ab.push(ICON[d[0]] ? ic(ICON[d[0]], d[1] + ' 무효', !base[d[0]]) : txt(d[1] + ' 무효', 't-imm', !base[d[0]]));
     });
-    return (tr.length ? '<div class="ui-line">' + tr.join('') + '</div>' : '') + (ab.length ? '<div class="ui-line">' + ab.join('') + '</div>' : '');
+    return '<div class="ui-line">' + tr.join('') + '</div><div class="ui-line">' + ab.join('') + '</div>';
   }
   /* ---------- 정령 페이지 ---------- */
   var spSort = 'id';
+  // 아이콘 줄이 칸 폭을 넘으면 넘치는 아이콘을 숨기고 "+N" 표시 (행 높이를 일정하게 유지)
+  function fitIconLines(root) {
+    if (!root) return;
+    $$('.ui-line', root).forEach(function (line) {
+      var more = line.querySelector('.ui-more'); if (more) line.removeChild(more);
+      $$('.ui', line).forEach(function (el) { el.hidden = false; });
+      if (line.scrollWidth <= line.clientWidth + 1) return;
+      var items = $$('.ui', line), hidden = [];
+      more = document.createElement('span'); more.className = 'ui-more'; line.appendChild(more);
+      for (var i = items.length - 1; i > 0 && line.scrollWidth > line.clientWidth + 1; i--) {
+        items[i].hidden = true; hidden.unshift(items[i].getAttribute('title'));
+        more.textContent = '+' + hidden.length; more.title = hidden.join(', ');
+      }
+    });
+  }
+  var fitTimer;
+  window.addEventListener('resize', function () { clearTimeout(fitTimer); fitTimer = setTimeout(function () { fitIconLines($('#boardBody')); fitIconLines($('#spBody')); }, 150); });
   function showView(v) {
-    var sp = v === 'spirit';
-    $('#listView').hidden = sp; $('#spiritView').hidden = !sp;
+    var sp = v === 'spirit', en = v === 'enemy';
+    $('#listView').hidden = sp || en; $('#spiritView').hidden = !sp; $('#enemyView').hidden = !en;
     document.body.classList.toggle('view-spirit', sp);
+    document.body.classList.toggle('view-enemy', en);
+    $$('.gnb a[data-nav], .oc-item a').forEach(function (a) {
+      var k = a.dataset.nav || a.getAttribute('href').slice(1);
+      a.classList.toggle('on', en ? k === 'enemy' : sp ? k === 'spirit' : k === 'all');
+    });
+    if (en) {
+      $('#pageTitle').textContent = '적 캐릭터'; $('#crumb').textContent = '적';
+      window.NyanEnemy.render();
+    }
     if (sp) {
       $('#pageTitle').textContent = '정령'; $('#crumb').textContent = '정령';
       renderSpirits();
@@ -215,6 +248,7 @@
       return a.c.no < b.c.no ? -1 : 1;
     });
     $('#spCount').textContent = rows.length;
+    setTimeout(function () { fitIconLines($('#spBody')); }, 0);
     $('#spBody').innerHTML = rows.map(function (r) {
       var sumHtml = r.sums.map(function (sc) {
         var sf = sc.forms[sc.forms.length - 1];
@@ -237,6 +271,18 @@
   function cdSec(cd) { return cd == null ? '-' : (cd / 30).toFixed(1) + '초'; }
 
   var current = [];
+  // 모바일: 등급 탭 줄이 가로 스크롤될 때 선택한 탭을 가운데로 옮김 (탭이 바뀔 때만)
+  var centeredRarity = null;
+  function centerRarityTab() {
+    if (centeredRarity === state.rarity) return;
+    var ul = $('#rarityTabs'), a = ul && ul.querySelector('a.active');
+    if (!a || ul.scrollWidth <= ul.clientWidth) return;
+    var li = a.parentNode, first = centeredRarity === null;
+    centeredRarity = state.rarity;
+    var x = ul.scrollLeft + li.getBoundingClientRect().left - ul.getBoundingClientRect().left - ul.clientLeft - (ul.clientWidth - li.offsetWidth) / 2;
+    x = Math.max(0, Math.min(x, ul.scrollWidth - ul.clientWidth));
+    ul.scrollTo({ left: x, behavior: first ? 'auto' : 'smooth' });
+  }
   function render() {
     var base = DATA.map(rowOf).filter(Boolean);
     // 탭 카운트 (등급 제외 필터 적용)
@@ -245,9 +291,11 @@
     pre.forEach(function (r) { cnt[r.c.rarity]++; });
     $$('#rarityTabs a[data-r]').forEach(function (a) {
       var k = a.dataset.r, label = k === 'all' ? '전체' : a.dataset.label || (a.dataset.label = a.textContent);
-      a.innerHTML = label + '<span class="cnt">' + cnt[k] + '</span>';
+      var html = label + '<span class="cnt">' + cnt[k] + '</span>';
+      if (a.innerHTML !== html) a.innerHTML = html; // 내용이 같으면 다시 쓰지 않음 (탭 가로 스크롤 애니메이션이 끊기지 않게)
       a.classList.toggle('active', k === state.rarity);
     });
+    centerRarityTab();
 
     var rows = pre.filter(function (r) { return state.rarity === 'all' || r.c.rarity === state.rarity; });
     sortRows(rows, state.sort, state.dir);
@@ -273,23 +321,25 @@
     $('#boardBody').innerHTML = slice.map(function (r) {
       var f = r.f;
       var cell = function (key, val, cls, label) {
-        return '<td class="' + cls + (hlKey === key ? ' hl' : '') + (val === '-' ? ' dim' : '') + '" data-l="' + label + '">' + val + '</td>';
+        var pad = cls === 'sm' ? '<small class="eff eff-none" aria-hidden="true">&nbsp;</small>' : '';
+        return '<td class="' + cls + (hlKey === key ? ' hl' : '') + (val === '-' ? ' dim' : '') + '" data-l="' + label + '">' + val + pad + '</td>';
       };
       return '<tr data-no="' + r.c.no + '" data-form="' + f.form + '">' +
         '<td class="no">' + r.c.no + '</td>' +
         '<td class="name-cell"><div class="unit"><div class="unit-img">' + imgTag(f) + '</div><div class="unit-info">' +
-        '<div class="unit-name">' + rarBadge(r.c.rarity) + esc(f.name) + '<span class="fm">' + f.form + '단' + (r.lv ? ' · Lv' + r.lv : '') + '</span></div>' +
+        '<div class="unit-name">' + rarBadge(r.c.rarity) + esc(f.name) + '</div>' +
         '<div class="unit-tags unit-icons">' + iconBadges(r) + '</div></div></div></td>' +
-        cell('cost', fmt(r.cost), 'sm', '코스트') +
-        cell('hp', withEff(r.hp, r.up.hp), 'num', '체력') +
-        cell('atk', withEff(r.atk, r.up.atk), 'num', '공격력') +
-        cell('dps', withEff(r.dps, r.up.dps), 'num', 'DPS') +
-        cell('range', fmt(r.range), 'sm', '사거리') +
-        cell('speed', fmt(r.speed), 'sm', '이속') +
+        cell('cost', fmtK(r.cost), 'sm', '코스트') +
+        cell('hp', withEffKeep(r.hp, r.up.hp), 'num', '체력') +
+        cell('atk', withEffKeep(r.atk, r.up.atk), 'num', '공격력') +
+        cell('dps', withEffKeep(r.dps, r.up.dps), 'num', 'DPS') +
+        cell('range', fmtK(r.range), 'sm', '사거리') +
+        cell('speed', fmtK(r.speed), 'sm', '이속') +
         cell('cd', cdSec(r.cd), 'sm', '재생산') +
-        cell('kb', fmt(r.kb), 'sm', 'KB') +
+        cell('kb', fmtK(r.kb), 'sm', 'KB') +
         '</tr>';
     }).join('');
+    fitIconLines($('#boardBody'));
     $('#emptyMsg').hidden = rows.length > 0;
     $('#totalCount').textContent = fmt(rows.length);
     $('#pageNow').textContent = state.page;
@@ -305,8 +355,8 @@
     renderPagination(pages);
     renderRank(rows);
     renderStats(rows);
-    if (!document.body.classList.contains('view-spirit')) $('#crumb').textContent = state.rarity === 'all' ? '전체' : state.rarity;
-    if (!document.body.classList.contains('view-spirit')) $('#pageTitle').textContent = state.rarity === 'all' ? '캐릭터 도감' : state.rarity + ' 캐릭터';
+    if (inList()) $('#crumb').textContent = state.rarity === 'all' ? '전체' : state.rarity;
+    if (inList()) $('#pageTitle').textContent = state.rarity === 'all' ? '캐릭터 도감' : state.rarity + ' 캐릭터';
   }
 
   function renderActive(total) {
@@ -318,7 +368,7 @@
     var n = pills.length;
     $('#fActive').innerHTML = n ? pills.map(function (p) {
       return '<button class="f-pill" data-rm="' + p[0] + ':' + p[1] + '">' + esc(p[2]) + ' <i class="fas fa-times"></i></button>';
-    }).join('') : '<span class="f-hint">타겟 속성 · 효과 · 능력 · 무효 · 공격 타입으로 거를 수 있어요</span>';
+    }).join('') : '';
     ['#fCount', '#fabCount'].forEach(function (id) { var b = $(id); b.textContent = n; b.hidden = !n; });
     $('#sheetCount').textContent = fmt(total);
   }
@@ -350,25 +400,57 @@
 
     var forms = DATA.reduce(function (s, c) { return s + c.forms.length; }, 0);
     var tal = DATA.filter(function (c) { return c.forms.some(function (f) { return f.talents.length; }); }).length;
-    var items = [['전체 캐릭터', DATA.length]].concat(RARITIES.map(function (x) { return [x, DATA.filter(function (c) { return c.rarity === x; }).length]; })).concat([['수록 형태 수', forms], ['본능 보유', tal], ['현재 검색 결과', rows.length], ['데이터 수집일', '2026-12-10']]);
+    var items = [['전체 캐릭터', DATA.length]].concat(RARITIES.map(function (x) { return [x, DATA.filter(function (c) { return c.rarity === x; }).length]; })).concat([['수록 형태 수', forms], ['본능 보유', tal], ['현재 검색 결과', rows.length], ['데이터 갱신일', '2026-12-11']]);
     $('#statList').innerHTML = items.map(function (x) { return '<li><span>' + x[0] + '</span><b>' + (typeof x[1] === 'number' ? fmt(x[1]) : x[1]) + '</b></li>'; }).join('');
   }
 
-  /* ---------- 상세 모달 ---------- */
-  var modalState = { c: null, idx: 0, talent: false, custom: null };
-  function openDetail(no, form) {
-    var c = BYNO[no]; if (!c) return;
-    var idx = c.forms.length - 1;
-    c.forms.forEach(function (f, i) { if (f.form === +form) idx = i; });
-    modalState = { c: c, idx: idx, custom: levelFor(c) };
-    $('#mBody').scrollTop = 0;
-    drawDetail();
+  /* ---------- 캐릭터 상세 팝업 (주소: #u/번호/형태) ---------- */
+  var modalState = { c: null, idx: 0, custom: null };
+  var cameFromList = false, modalKind = 'unit';
+  function openShell() {
+    document.body.classList.add('view-unit');
     $('#modal').classList.add('show'); $('#modalBack').classList.add('show');
     document.body.style.overflow = 'hidden';
   }
-  function closeDetail() {
+  // 적 상세 팝업 (주소: #e/번호)
+  function showEnemy(id) {
+    var E = window.NyanEnemy; if (!E || !E.has(id)) { location.hash = 'enemy'; return; }
+    var same = modalKind === 'enemy' && E.current() === id;
+    modalKind = 'enemy'; modalState.c = null;
+    openShell(); E.draw(id);
+    if (!same) $('#mBody').scrollTop = 0;
+  }
+  window.NyanApp = {
+    openEnemy: function (id) { if (!modalOpen()) cameFromList = true; location.hash = 'e/' + id; },
+    fit: fitIconLines,
+    showEnemy: showEnemy
+  };
+  function modalOpen() { return document.body.classList.contains('view-unit'); }
+  function openDetail(no, form) {
+    var c = BYNO[no]; if (!c) return;
+    if (!modalOpen()) cameFromList = true;
+    var f = form ? form : c.forms[c.forms.length - 1].form;
+    location.hash = 'u/' + no + '/' + f;
+  }
+  function showUnit(no, form) {
+    var c = BYNO[no]; if (!c) { location.hash = 'all'; return; }
+    var idx = c.forms.length - 1;
+    c.forms.forEach(function (f, i) { if (f.form === +form) idx = i; });
+    var same = modalKind === 'unit' && modalState.c === c;
+    modalKind = 'unit';
+    modalState = { c: c, idx: idx, custom: same && modalState.custom ? modalState.custom : levelFor(c) };
+    openShell();
+    drawDetail();
+    if (!same) $('#mBody').scrollTop = 0;
+  }
+  function hideModal() {
+    document.body.classList.remove('view-unit');
     $('#modal').classList.remove('show'); $('#modalBack').classList.remove('show');
     document.body.style.overflow = '';
+  }
+  function closeDetail() {
+    if (!modalOpen()) return;
+    if (cameFromList) history.back(); else location.hash = modalKind === 'enemy' ? 'enemy' : 'all';
   }
   // 타겟 속성 상대 배율 효과 (특효류는 표기하지 않음)
   // 보물(열매) 보너스는 빨간 적·떠있는 적·검은 적·천사·에이리언·좀비에만 적용, 고대종·악마·메탈·무속성은 기본 배율
@@ -396,6 +478,10 @@
     return { hp: hp, atk: atk };
   }
   // 1,000 (1,200) 형태: 효과 적용 수치를 괄호로
+  function withEffKeep(v, up) {
+    return fmtK(v) + (up > v ? '<small class="eff" title="본능 + 효과 최대 적용 (타겟 속성 상대)">(' + fmtK(up) + ')</small>'
+      : '<small class="eff eff-none" aria-hidden="true">&nbsp;</small>');
+  }
   function withEff(v, up) {
     return fmt(v) + (up > v ? '<small class="eff" title="본능 + 효과 최대 적용 (타겟 속성 상대)">(' + fmt(up) + ')</small>' : '');
   }
@@ -404,65 +490,128 @@
     var m = effMult(tags, targets);
     return { hp: Math.floor(sT.hp * m.hp), atk: Math.floor(sT.atk * m.atk), dps: Math.floor(sT.dps * m.atk) };
   }
-  function listHtml(arr, cls, targets) {
-    if (!arr.length) return '<p class="d-none">없음</p>';
-    return '<ul class="d-list ' + (cls || '') + '">' + arr.map(function (s) {
+  function inList() { return !document.body.classList.contains('view-spirit') && !document.body.classList.contains('view-enemy'); }
+  // 효과·능력 문장 → 아이콘 (위에서부터 먼저 맞는 것)
+  var ABIL_ICON = [
+    [/기본 체력 업/, 'hp'], [/기본 공격력 업/, 'attack'], [/코스트 할인/, 'cost'], [/이동 속도 업/, 'speed'],
+    [/공격 빈도 업/, 'attackFrequency'], [/재생산 시간 단축/, 'cooldown'], [/생산 시간 단축/, 'shortenedCooldown'],
+    [/드레인 무효/, 'immuneDrain'], [/냥콤보/, 'catCombo'], [/보스 충격파 무효/, 'fa:bolt'],
+    [/특효/, function (t) { return /초생명체/.test(t) ? 'colossusSlayer' : /초현자/.test(t) ? 'sageSlayer' : 'behemothSlayer'; }],
+    [/좀비 킬러/, 'zombieKiller'], [/마녀 킬러/, 'witchKiller'], [/사도 킬러/, 'evaAngelKiller'], [/메탈 킬러/, 'metalKiller'],
+    [/파동 스톱퍼/, 'waveShield'], [/열파 카운터/, 'counterSurge'], [/베리어 브레이커/, 'barrierBreak'], [/쉴드 브레이커/, 'shieldPiercing'],
+    [/머니 UP/, 'extraMoney'], [/영혼 공격/, 'soulstrike'], [/성 파괴/, 'baseDestroyer'], [/^소환/, 'summons'], [/^메탈 \(/, 'isMetal'],
+    [/혼신의 일격/, 'savageBlow'], [/크리티컬/, 'critical'], [/살아남는다/, 'survive'],
+    [/공격 무효/, 'dodge'],
+    [/파동 데미지 무효/, 'immuneWave'], [/열파 데미지 무효/, 'immuneSurge'], [/폭파 데미지 무효/, 'immuneBlast'],
+    [/멈춘다 무효/, 'immuneFreeze'], [/느리게 한다 무효/, 'immuneSlow'], [/날려버린다 무효/, 'immuneKnockback'],
+    [/공격력 다운 무효/, 'immuneWeaken'], [/워프 무효/, 'immuneWarp'], [/저주 무효/, 'immuneCurse'], [/독 데미지 무효/, 'immuneToxic'],
+    [/파동 데미지 내성/, 'waveResistance'], [/열파 데미지 내성/, 'surgeResistance'], [/멈춘다 내성/, 'freezeResistance'],
+    [/느리게 한다 내성/, 'slowResistance'], [/날려버린다 내성/, 'knockbackResistance'], [/공격력 다운 내성/, 'weakenResistance'],
+    [/워프 내성/, 'warpResistance'], [/저주 내성/, 'curseResistance'], [/독 데미지 내성/, 'toxicResistance'],
+    [/소파동/, 'miniWave'], [/파동/, 'wave'], [/소열파/, 'miniSurge'], [/열파/, 'surge'], [/폭파/, 'blast'],
+    [/초 맷집/, 'insanelyTough'], [/맷집/, 'resistant'], [/엄청 강하다/, 'strongAgainst'], [/극 데미지/, 'insaneDamage'], [/데미지/, 'massiveDamage'],
+    [/멈추기|멈춘다/, 'freeze'], [/느리게/, 'slow'], [/날려버린다/, 'knockback'], [/공격력 다운|로 다운/, 'weaken'], [/저주/, 'curse'],
+    [/공격 타겟 한정/, 'attackOnly'], [/이하일 때 공격력|공격력 업 강화|^공격력 업/, 'strengthen']
+  ];
+  function abilIcon(t) {
+    var m = t.match(/^타겟 추가: (.+)$/);
+    if (m) { for (var k in TNAME) if (TNAME[k][1] === m[1]) return 't_' + k; return ''; }
+    for (var i = 0; i < ABIL_ICON.length; i++) if (ABIL_ICON[i][0].test(t)) return typeof ABIL_ICON[i][1] === 'function' ? ABIL_ICON[i][1](t) : ABIL_ICON[i][1];
+    return '';
+  }
+  function listHtml(arr, targets) {
+    if (!arr.length) return '<table class="bv-tbl bv-abil-t"><tbody><tr><td class="bv-none" colspan="3">효과 · 능력 없음</td></tr></tbody></table>';
+    return '<table class="bv-tbl bv-abil-t"><tbody>' + arr.map(function (s) {
       var isTal = typeof s === 'object'; if (isTal) s = s.t;
       var m = s.match(/^(.*)\((NP\d+)\)$/);
-      var body = m ? m[1] : s, mx = effMax(body, targets);
-      return '<li' + (isTal ? ' class="tal"' : '') + '>' + esc(body) + (mx ? ' <span class="d-max">(최대 ' + mx + ')</span>' : '') + (m ? '<span class="np">' + m[2] + '</span>' : '') + '</li>';
-    }).join('') + '</ul>';
+      var body = m ? m[1] : s, ultra = /^\[초본능\] /.test(body);
+      body = body.replace(/^\[초본능\] /, '');
+      var mx = effMax(body, targets), ic = abilIcon(body);
+      var kind = isTal ? (ultra ? '초본능' : '본능') : '기본';
+      return '<tr' + (isTal ? ' class="tal"' : '') + '>' +
+        '<td class="ab-ic">' + (!ic ? '<span class="ab-noic"></span>' : ic.indexOf('fa:') === 0 ? '<span class="ab-noic ab-fa"><i class="fas fa-' + ic.slice(3) + '"></i></span>' : '<img src="icons/' + ic + '.png" alt="">') + '</td>' +
+        '<td class="ab-tx">' + esc(body) + (mx ? ' <span class="d-max">(최대 ' + mx + ')</span>' : '') + '</td>' +
+        '<td class="ab-kind">' + kind + (m ? '<span class="np">(' + m[2] + ')</span>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table>';
+  }
+  // 이전/다음: 지금 목록 순서 기준 (목록에 없으면 번호순)
+  function neighbors(c) {
+    var seq = current.length ? current.map(function (r) { return r.c; }) : DATA;
+    var i = seq.indexOf(c);
+    if (i < 0) { seq = c.spirit ? SPIRITS : DATA; i = seq.indexOf(c); }
+    return { prev: i > 0 ? seq[i - 1] : null, next: i >= 0 && i < seq.length - 1 ? seq[i + 1] : null };
   }
   function drawDetail() {
     var c = modalState.c, f = c.forms[modalState.idx];
-    var useT = true;
-    var maxLv = maxLvOf(c);
+    var maxLv = maxLvOf(c), tg = targetsOf(f, true), bt = {};
+    f.targets.forEach(function (t) { bt[t] = 1; });
     modalState.custom = Math.max(1, Math.min(maxLv, modalState.custom || levelFor(c)));
     $('#mTitle').textContent = c.no + '. ' + f.name;
-    var tabs = '<ul class="eb-tabs d-forms">' + c.forms.map(function (x, i) {
-      return '<li><a data-fi="' + i + '" class="' + (i === modalState.idx ? 'active' : '') + '">' + x.form + '단 · ' + esc(x.name) + '</a></li>';
-    }).join('') + '</ul>';
-    var head = '<div class="d-head"><div class="d-img">' + imgTag(f) + '</div><div class="d-names">' +
-      '<h3>' + rarBadge(c.rarity, 'font-size:12px;padding:2px 6px;color:#fff;vertical-align:3px;margin-right:6px') + esc(f.name) + '</h3>' +
-      '<div class="sub">' + esc(f.en) + '</div>' +
-      '<div class="unit-tags" style="margin-top:8px">' + (traitBadges(targetsOf(f, useT)) || '<span class="tag">타겟 속성 없음</span>') + '</div>' +
-      '<div class="desc">' + esc(f.desc) + '</div></div></div>';
-    var info = '<div class="d-sec"><div class="headline-short"><h4>기본 정보</h4></div><table class="d-info">' +
-      '<tr><th>ID</th><td>' + f.id + '</td><th>최대 Lv</th><td>' + c.maxLevel + '+' + c.maxPlus + '</td></tr>' +
-      '<tr><th>공격 타입</th><td colspan="3">' + esc(f.attackType.join(', ') || '-') + '</td></tr></table></div>';
-    var abil = '<div class="d-sec"><div class="headline-short"><h4>효과 · 능력</h4></div>' +
-      listHtml(f.effects.concat(f.abilities).concat(f.talents.map(function (t) { return { t: t, tal: 1 }; })), '', targetsOf(f, true)) + '</div>';
-    var tal = '';
-    var quick = [1, 30, 50, 60, c.maxLevel, maxLv].filter(function (l, k, a) { return l >= 1 && l <= maxLv && a.indexOf(l) === k; }).sort(function (a, b) { return a - b; });
-    var st = '<div class="d-sec"><div class="headline-short"><h4>레벨별 스탯</h4></div>' +
-      '<div class="d-lvbox"><div class="d-lvrow"><span class="d-lvlab">레벨</span>' +
-      '<input type="range" id="dLv" min="1" max="' + maxLv + '" value="' + modalState.custom + '">' +
-      '<input type="number" id="dLvNum" min="1" max="' + maxLv + '" value="' + modalState.custom + '" inputmode="numeric"></div>' +
-      '<div class="d-lvq">' + quick.map(function (l) { return '<button type="button" data-lvq="' + l + '">Lv' + l + (l === maxLv && maxLv > c.maxLevel ? ' (최대)' : l === c.maxLevel && maxLv > c.maxLevel ? ' (+0)' : '') + '</button>'; }).join('') + '</div></div>' +
-      '<div id="dLvStats"></div><p class="d-note">보물 올금 · 세계편 2장 이후 코스트 · 재생산 연구력 최대 기준</p></div>';
-    var link = '<p class="d-link">데이터 출처: <a href="https://battlecatsstats.com/kr/unit/' + c.no + '/' + (f.form - 1) + '" target="_blank" rel="noopener">Battle Cats Stats</a></p>';
-    $('#mBody').innerHTML = tabs + head + info + st + abil + tal + link;
+    document.title = f.name + ' - 냥스탯';
+
+    var head = '';
+
+    var tabs = c.forms.length > 1 ? '<ul class="eb-tabs bv-forms">' + c.forms.map(function (x, i) {
+      return '<li><a href="#u/' + c.no + '/' + x.form + '" class="' + (i === modalState.idx ? 'active' : '') + '">' + x.form + '단<span class="bv-fname"> ' + esc(x.name) + '</span></a></li>';
+    }).join('') + '</ul>' : '';
+
+    var trait = tg.length ? tg.map(function (t) {
+      var d = TNAME[t]; if (!d) return '';
+      return '<span class="bv-tr' + (bt[t] ? '' : ' tal') + '"><img src="icons/t_' + t + '.png" alt="">' + d[1] + '</span>';
+    }).join('') : '<span class="bv-dim">없음</span>';
+    var info = '<div class="bv-top"><div class="bv-img">' + imgTag(f) + '</div>' +
+      '<table class="bv-tbl bv-kv"><tbody>' +
+      '<tr><th>타겟 속성</th><td>' + trait + '</td></tr>' +
+      '<tr><th>공격 타입</th><td>' + esc(f.attackType.join(', ') || '-') + '</td></tr>' +
+      '<tr><th>유효 사거리</th><td>' + esc(f.effRange || '-') + '</td></tr>' +
+      '<tr><th>설명</th><td class="bv-desc">' + esc(f.desc || '-') + '</td></tr>' +
+      '</tbody></table></div>';
+
+    var st = '<div class="bv-lv"><label for="dLvNum">레벨</label>' +
+      '<div class="lv-step"><button type="button" class="lv-btn" id="dLvDec" data-step="-1" aria-label="레벨 내리기"><i class="fas fa-minus"></i></button>' +
+      '<input type="number" id="dLvNum" min="1" max="' + maxLv + '" value="' + modalState.custom + '" inputmode="numeric" aria-label="레벨">' +
+      '<button type="button" class="lv-btn" id="dLvInc" data-step="1" aria-label="레벨 올리기"><i class="fas fa-plus"></i></button></div>' +
+      '<span class="bv-lvmax">/ ' + maxLv + '</span></div>' +
+      '<div id="dLvStats"></div>';
+
+    var abil = listHtml(f.effects.concat(f.abilities).concat(f.talents.map(function (t) { return { t: t, tal: 1 }; })), tg);
+
+    var nb = neighbors(c);
+    var nav = '<ul class="bv-nav">' +
+      '<li><span class="bv-navl"><i class="fas fa-chevron-up"></i> 이전</span>' + (nb.prev ? '<a href="#u/' + nb.prev.no + '/' + nb.prev.forms[nb.prev.forms.length - 1].form + '">' + nb.prev.no + '. ' + esc(nb.prev.forms[nb.prev.forms.length - 1].name) + '</a>' : '<span class="bv-dim">없음</span>') + '</li>' +
+      '<li><span class="bv-navl"><i class="fas fa-chevron-down"></i> 다음</span>' + (nb.next ? '<a href="#u/' + nb.next.no + '/' + nb.next.forms[nb.next.forms.length - 1].form + '">' + nb.next.no + '. ' + esc(nb.next.forms[nb.next.forms.length - 1].name) + '</a>' : '<span class="bv-dim">없음</span>') + '</li></ul>';
+    var src = c.src === 'bcdb'
+      ? '<a href="https://battlecats-db.com/unit/' + String(+c.no - 1).padStart(4, '0') + '.html" target="_blank" rel="noopener">にゃんこ大戦争DB</a>'
+      : '<a href="https://battlecats-db.com/unit/' + String(+c.no - 1).padStart(4, '0') + '.html" target="_blank" rel="noopener">にゃんこ大戦争DB</a> · <a href="https://battlecatsstats.com/kr/unit/' + c.no + '/' + (f.form - 1) + '" target="_blank" rel="noopener">Battle Cats Stats</a>';
+    var foot = '<div class="bv-foot"><button type="button" class="btn-e btn-e-md btn-e-dark" id="bvList"><i class="fas fa-list"></i> 목록</button>' +
+      '<span class="bv-src">출처 ' + src + '</span></div>';
+
+    $('#unitView').innerHTML = '<article class="bv">' + head + tabs + info + st + abil + nav + foot + '</article>';
     drawLvStats();
+  }
+  // 프레임 → "0.37초 / 0.63초 (11F / 19F)"
+  function frSec(arr) {
+    if (!arr.length) return '-';
+    return arr.map(function (x) { return (x / 30).toFixed(2) + '초'; }).join(' / ') + ' <small>(' + arr.map(function (x) { return fmt(x) + 'F'; }).join(' / ') + ')</small>';
   }
   function drawLvStats() {
     var c = modalState.c, f = c.forms[modalState.idx];
     var lv = modalState.custom, s0 = calcAt(c, f, lv, false), s = calcAt(c, f, lv, true), mx = maxLvOf(c);
     var up = upStats(s, tagsOf(f, true), targetsOf(f, true));
     var multi = s.hits.length > 1;
-    $('#dLv').style.setProperty('--p', (mx > 1 ? (lv - 1) / (mx - 1) * 100 : 100) + '%');
-    $$('[data-lvq]').forEach(function (b) { b.classList.toggle('on', +b.dataset.lvq === lv); });
+    $('#dLvDec').disabled = lv <= 1; $('#dLvInc').disabled = lv >= mx;
+    var row = function (pairs) { return '<tr>' + pairs.map(function (x) { return '<th>' + x[0] + '</th><td>' + x[1] + '</td>'; }).join('') + '</tr>'; };
     $('#dLvStats').innerHTML =
-      '<div class="d-big">' +
-      '<div><span>레벨</span>Lv' + lv + (lv > c.maxLevel ? '<small> (+' + (lv - c.maxLevel) + ')</small>' : '') + '</div>' +
-      '<div><span>체력</span>' + withEff(s0.hp, up.hp) + '</div>' +
-      '<div><span>공격력' + (multi ? ' (합계)' : '') + '</span>' + withEff(s0.atk, up.atk) + (multi ? '<small>' + s0.hits.map(fmt).join(' / ') + '</small>' : '') + '</div>' +
-      '<div class="o"><span>DPS</span>' + withEff(s0.dps, up.dps) + '</div></div>' +
-      (up.hp > s0.hp || up.atk > s0.atk ? '<p class="d-note">괄호 = 본능 스탯 보너스와 효과(엄청 강하다·맷집·초 데미지 등)를 최대로 적용한 수치 · 보물 보너스는 빨간 적·떠있는 적·검은 적·천사·에이리언·좀비 상대에만 적용</p>' : '') +
-      '<div class="d-grid" style="margin-top:12px">' +
-      [['코스트', fmt(s.cost) + '원'], ['재생산', fmt(s.cd) + 'F (' + cdSec(s.cd) + ')'], ['사거리', fmt(s.range)], ['유효 사거리', f.effRange || '-'],
-       ['이동속도', fmt(s.speed)], ['히트백', fmt(s.kb) + '회'], ['공격 간격', fmt(s.freq) + 'F (' + (s.freq / 30).toFixed(2) + '초)'],
-       ['선딜', s.foreswing.filter(function (x) { return x != null; }).join(' / ') + 'F'], ['후딜', s.backswing != null ? fmt(s.backswing) + 'F' : '-']]
-        .map(function (x) { return '<div><span>' + x[0] + '</span>' + x[1] + '</div>'; }).join('') + '</div>';
+      '<table class="bv-tbl bv-grid bv-main"><thead><tr><th>체력</th><th>공격력' + (multi ? ' (합계)' : '') + '</th><th>DPS</th></tr></thead><tbody><tr>' +
+      '<td>' + withEff(s0.hp, up.hp) + '</td>' +
+      '<td>' + withEff(s0.atk, up.atk) + (multi ? '<div class="bv-hits">' + s0.hits.map(fmt).join(' / ') + '</div>' : '') + '</td>' +
+      '<td>' + withEff(s0.dps, up.dps) + '</td></tr></tbody></table>' +
+      '<table class="bv-tbl bv-kv bv-kv2"><tbody>' +
+      row([['코스트', fmt(s.cost) + '원'], ['재생산', cdSec(s.cd) + ' <small>(' + fmt(s.cd) + 'F)</small>']]) +
+      row([['사거리', fmt(s.range)], ['이동속도', fmt(s.speed)]]) +
+      row([['공격 간격', (s.freq / 30).toFixed(2) + '초 <small>(' + fmt(s.freq) + 'F)</small>'], ['히트백', fmt(s.kb) + '회']]) +
+      row([['선딜', frSec(s.foreswing.filter(function (x) { return x != null; }))], ['후딜', s.backswing != null ? frSec([s.backswing]) : '-']]) +
+      '</tbody></table>';
   }
 
   /* ---------- 칩 생성 ---------- */
@@ -472,12 +621,13 @@
       return '<button class="chip" data-g="target" data-k="' + t[0] + '"><img class="ci" src="icons/t_' + t[0] + '.png" alt="">' + t[1] + ' <span class="n"></span></button>';
     }).join('');
     Object.keys(GROUPS).forEach(function (g) {
-      $('.f-chips[data-group="' + g + '"]').innerHTML = GROUPS[g].map(function (d) {
+      // 공식 아이콘이 있는 항목만 칩으로
+      $('.f-chips[data-group="' + g + '"]').innerHTML = GROUPS[g].filter(function (d) { return ICON[d[0]]; }).map(function (d) {
         return '<button class="chip" data-g="' + g + '" data-k="' + d[0] + '">' + (ICON[d[0]] ? '<img class="ci" src="icons/' + ICON[d[0]] + '.png" alt="">' : '') + d[1] + ' <span class="n"></span></button>';
       }).join('');
     });
-    $('#gnbTargets').innerHTML = TARGETS.map(function (t) { return '<a href="#" data-gt="' + t[0] + '">' + t[1] + '</a>'; }).join('');
-    $('#gnbAbil').innerHTML = [['effect', 'massive'], ['effect', 'strong'], ['effect', 'resist'], ['effect', 'freeze'], ['effect', 'slow'], ['effect', 'kb'], ['ability', 'crit'], ['ability', 'wave'], ['ability', 'survive'], ['immune', 'i_wave']]
+    if ($('#gnbTargets')) $('#gnbTargets').innerHTML = TARGETS.map(function (t) { return '<a href="#" data-gt="' + t[0] + '">' + t[1] + '</a>'; }).join('');
+    if ($('#gnbAbil')) $('#gnbAbil').innerHTML = [['effect', 'massive'], ['effect', 'strong'], ['effect', 'resist'], ['effect', 'freeze'], ['effect', 'slow'], ['effect', 'kb'], ['ability', 'crit'], ['ability', 'wave'], ['ability', 'survive'], ['immune', 'i_wave']]
       .map(function (x) { return '<a href="#" data-ga="' + x[0] + ':' + x[1] + '">' + LABEL[x[1]] + (x[0] === 'immune' ? ' 무효' : '') + '</a>'; }).join('');
   }
 
@@ -486,7 +636,6 @@
     state.targetMode = 'any'; state.q = ''; state.form = 'last';
     state.sort = 'id'; state.dir = 1; state.page = 1;
     $('#searchInput').value = ''; $('#mSearch').value = '';
-    $('#optForm').value = 'last';
     $$('#targetMode button').forEach(function (b) { b.classList.toggle('on', b.dataset.m === 'any'); });
   }
 
@@ -508,8 +657,9 @@
       var tr = e.target.closest('#boardBody tr, #rankList li[data-no], #spBody tr');
       if (tr) { openDetail(tr.dataset.no, tr.dataset.form); return; }
       // 정령 페이지에서 목록용 메뉴를 누르면 목록으로 돌아감
-      if (document.body.classList.contains('view-spirit') && e.target.closest('[data-quick],[data-gt],[data-ga]')) {
-        history.replaceState(null, '', '#all'); showView('list');
+      if (!inList() && e.target.closest('[data-quick],[data-gt],[data-ga]')) {
+        cameFromList = false;
+        history.replaceState(null, '', '#all'); showView('list'); document.title = '냥스탯 - 냥코 대전쟁 캐릭터 DB';
       }
       var pg = e.target.closest('#pagination a');
       if (pg) { state.page = +pg.dataset.p; render(); window.scrollTo({ top: $('.list-head-title').offsetTop - 10 }); return; }
@@ -521,8 +671,11 @@
       }
       var rk = e.target.closest('#rankTabs a');
       if (rk) { e.preventDefault(); state.rank = rk.dataset.k; render(); return; }
-      var fi = e.target.closest('#mBody a[data-fi]');
-      if (fi) { modalState.idx = +fi.dataset.fi; drawDetail(); return; }
+      if (e.target.closest('#bvList')) { closeDetail(); return; }
+      var el = e.target.closest('#unitView a[href^="#e/"]');
+      if (el) { e.preventDefault(); history.replaceState(null, '', el.getAttribute('href')); showEnemy(el.getAttribute('href').slice(3)); return; }
+      var ul = e.target.closest('#unitView a[href^="#u/"]');
+      if (ul) { e.preventDefault(); history.replaceState(null, '', ul.getAttribute('href')); var m = ul.getAttribute('href').match(/^#u\/(\d+)\/(\d+)$/); if (m) showUnit(m[1], m[2]); return; }
       var tm = e.target.closest('#targetMode button');
       if (tm) { state.targetMode = tm.dataset.m; $$('#targetMode button').forEach(function (b) { b.classList.toggle('on', b === tm); }); render(); return; }
       var rs = e.target.closest('[data-reset]');
@@ -562,31 +715,63 @@
     });
     $('#sortUp').addEventListener('change', function () { state.sortUp = this.checked; state.page = 1; render(); });
     $('#sortDir').addEventListener('click', function () { state.dir *= -1; render(); });
-    $('#optForm').addEventListener('change', function () { state.form = this.value; state.page = 1; render(); });
-    // 상세 창 레벨 슬라이더: 스탯 부분만 다시 그림
+    // 상세 창 레벨 스텝퍼: 스탯 부분만 다시 그림
+    function setLv(v, writeBack) {
+      var c = modalState.c; if (!c) return;
+      v = Math.max(1, Math.min(maxLvOf(c), Math.floor(v)));
+      if (v !== modalState.custom) { modalState.custom = v; drawLvStats(); }
+      if (writeBack) $('#dLvNum').value = v;
+    }
     document.addEventListener('input', function (e) {
-      if (e.target.id === 'dLv' || e.target.id === 'dLvNum') {
-        var c = modalState.c, v = Math.floor(+e.target.value || 0);
-        if (!v) return;
-        modalState.custom = Math.max(1, Math.min(maxLvOf(c), v));
-        drawLvStats();
-        if (e.target.id === 'dLvNum') $('#dLv').value = modalState.custom; else $('#dLvNum').value = modalState.custom;
-      }
+      if (e.target.id !== 'dLvNum') return;
+      var v = Math.floor(+e.target.value || 0);
+      if (v) setLv(v, false);
     });
+    document.addEventListener('change', function (e) {
+      if (e.target.id === 'dLvNum') setLv(+e.target.value || modalState.custom, true);
+    });
+    var lvHold = null;
+    function lvStop() { if (lvHold) { clearTimeout(lvHold.t); clearInterval(lvHold.i); lvHold = null; } }
+    function lvStep(btn) {
+      if (btn.dataset.for === 'mag') window.NyanEnemy.step(+btn.dataset.step);
+      else setLv(modalState.custom + (+btn.dataset.step), true);
+      if (btn.disabled) lvStop();
+    }
+    document.addEventListener('pointerdown', function (e) {
+      var b = e.target.closest && e.target.closest('.lv-btn'); if (!b || b.disabled || e.button > 0) return;
+      e.preventDefault(); lvStop(); lvStep(b);
+      lvHold = { t: setTimeout(function () { lvHold.i = setInterval(function () { lvStep(b); }, 60); }, 400) };
+    });
+    document.addEventListener('pointerup', lvStop); document.addEventListener('pointercancel', lvStop); window.addEventListener('blur', lvStop);
+    document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('.lv-btn')) e.preventDefault(); });
     document.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-lvq]'); if (!b) return;
-      modalState.custom = +b.dataset.lvq; $('#dLv').value = modalState.custom; $('#dLvNum').value = modalState.custom; drawLvStats();
+      var b = e.target.closest && e.target.closest('.lv-btn'); if (!b) return;
+      if (e.detail === 0 && !b.disabled) lvStep(b); // 키보드(Enter·Space)로 누른 경우
     });
     $('#searchInput').addEventListener('input', function () { setQuery(this.value); });
-    $('#mSearch').addEventListener('input', function () { setQuery(this.value); });
+    $('#mSearch').addEventListener('input', function () {
+      if (document.body.classList.contains('view-enemy')) window.NyanEnemy.setQuery(this.value); else setQuery(this.value);
+    });
 
     // 해시 라우팅 (등급 탭)
     function route() {
       var h = location.hash.replace('#', '');
       var map = RHASH;
-      if (h === 'spirit') { showView('spirit'); closeOc(); return; }
-      if (!map[h]) { showView('list'); render(); return; }
-      if (map[h]) { showView('list'); state.rarity = map[h]; state.page = 1; closeOc(); render(); }
+      var um = h.match(/^u\/(\d+)(?:\/(\d+))?$/);
+      if (um) { closeOc(); showUnit(um[1], um[2]); return; }
+      var em = h.match(/^e\/(\d+)$/);
+      if (em) { closeOc(); if (!modalOpen()) { showView('enemy'); } showEnemy(em[1]); return; }
+      var wasUnit = modalOpen();
+      if (wasUnit) hideModal();
+      document.title = '냥스탯 - 냥코 대전쟁 캐릭터 DB';
+      var keep = wasUnit && cameFromList;
+      cameFromList = false;
+      if (h === 'spirit') { if (!keep) showView('spirit'); closeOc(); return; }
+      if (h === 'enemy') { if (!keep || !document.body.classList.contains('view-enemy')) showView('enemy'); closeOc(); return; }
+      if (keep && inList() && (!map[h] || state.rarity === map[h])) return;
+      showView('list');
+      if (map[h]) { state.rarity = map[h]; state.page = 1; }
+      closeOc(); render();
     }
     window.addEventListener('hashchange', route);
     if (location.hash) route();
@@ -601,7 +786,11 @@
     $('#openSearch').addEventListener('click', function (e) { e.preventDefault(); $('#searchOverlay').classList.add('show'); $('#overlayInput').value = state.q; setTimeout(function () { $('#overlayInput').focus(); }, 30); });
     $('#closeSearch').addEventListener('click', closeSearch);
     $('#overlayInput').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { setQuery(this.value); closeSearch(); window.scrollTo({ top: $('.list-head-title').offsetTop - 10 }); }
+      if (e.key === 'Enter') {
+        var en = document.body.classList.contains('view-enemy');
+        if (en) window.NyanEnemy.setQuery(this.value); else setQuery(this.value);
+        closeSearch(); window.scrollTo({ top: $(en ? '#eListHead' : '.list-head-title').offsetTop - 10 });
+      }
     });
 
     // offcanvas
@@ -616,7 +805,7 @@
 
     $('#aboutLink').addEventListener('click', function (e) {
       e.preventDefault();
-      alert('냥스탯은 냥코 대전쟁 비공식 캐릭터 DB입니다.\n\n· 데이터: Battle Cats Stats (battlecatsstats.com) 한국판 데이터, 2026-12-10 수집\n· 수록: 노멀·레어 캐릭터\n· 스탯 기준: 보물 올금, 세계편 2장 이후 코스트, 재생산 연구력 최대\n· DPS는 확률 능력(크리티컬·파동 등)을 제외한 기본 수치입니다.');
+      alert('냥스탯은 냥코 대전쟁 비공식 캐릭터 DB입니다.\n\n· 데이터: にゃんこ大戦争DB (battlecats-db.com) 아군 데이터 + Battle Cats Stats (battlecatsstats.com) 한국판 데이터, 2026-12-11 갱신\n· 한국판에 있는 캐릭터·적만 수록합니다.\n· 스탯 기준: 보물 올금, 세계편 2장 이후 코스트, 재생산 연구력 최대\n· DPS는 확률 능력(크리티컬·파동 등)을 제외한 기본 수치입니다.');
     });
 
     // 맨 위로 + 진행률
@@ -627,7 +816,8 @@
       ring.style.strokeDashoffset = C * (1 - p);
       $('#progPct').textContent = Math.round(p * 100) + '%';
       $('#backTop').classList.toggle('show', scrollY > 200);
-      $('#mFilterFab').classList.toggle('show', scrollY > $('#filterBox').offsetTop + 60);
+      var fbox = document.body.classList.contains('view-enemy') ? $('#eFilterBox') : $('#filterBox');
+      $('#mFilterFab').classList.toggle('show', !!fbox && fbox.offsetParent !== null && scrollY > fbox.offsetTop + 60);
     }
     addEventListener('scroll', onScroll, { passive: true }); onScroll();
     $('#backTop').addEventListener('click', function (e) { e.preventDefault(); scrollTo({ top: 0 }); });
